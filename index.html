@@ -26,11 +26,6 @@
     .btn-save { background: #2d6a4f; color: #fff; border: 1px solid #fff; }
     .btn-kml { background: #ffd166; color: #000; }
     .btn-xls { background: #2ec4b6; color: #000; }
-    .edit-bar {
-      background: #fff3cd; color: #533f03; padding: 7px 10px;
-      display: none; gap: 8px; align-items: center; justify-content: space-between;
-      border-bottom: 1px solid #ffe69c; font-size: 13px; font-weight: bold;
-    }
     .custom-crop-bar {
       background: #edf2f4; padding: 6px 8px; display: flex; flex-wrap: wrap;
       gap: 6px; align-items: center; border-bottom: 1px solid #ccc; font-size: 13px;
@@ -43,43 +38,21 @@
     th, td { border-bottom: 1px solid #eee; padding: 6px; text-align: left; }
     .color-dot { display: inline-block; width: 13px; height: 13px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
     .badge-bound { background: #caf0f8; color: #03045e; padding: 2px 6px; border-radius: 4px; font-weight: bold; }
-    .edit-handle-icon {
-      background: #ffffff;
-      border: 3px solid #d90429;
-      border-radius: 50%;
-      width: 16px;
-      height: 16px;
-      box-shadow: 0 0 4px rgba(0,0,0,0.6);
-    }
-    .plot-sub-row {
-      background: #f8f9fa;
-      font-size: 12px;
-      color: #333;
-    }
-    .plot-sub-row td {
-      padding: 5px 8px 5px 22px;
-    }
+    .plot-sub-row { background: #f8f9fa; font-size: 12px; color: #333; }
+    .plot-sub-row td { padding: 5px 8px 5px 22px; }
   </style>
 </head>
 <body>
 
   <div class="toolbar">
     <button class="btn-gps" onclick="goToMyLocation()">📍 లొకేషన్</button>
-    <button class="btn-bound" onclick="startBoundaryDraw()">🚧 Main Boundary</button>
+    <button class="btn-bound" onclick="setMode('boundary')">🚧 Main Boundary</button>
     <select id="cropSelect"></select>
-    <button class="btn-draw" id="drawBtn" onclick="startCropDraw()">✏️ ప్లాట్ గీయండి</button>
+    <button class="btn-draw" onclick="setMode('crop')">✏️ ప్లాట్ గీయండి</button>
     <button class="btn-undo" onclick="undoPoint()">↩️ Undo</button>
-    <button class="btn-save" onclick="finishShape()">✅ సేవ్</button>
+    <button class="btn-save" onclick="saveCurrentShape()">✅ సేవ్</button>
     <button class="btn-kml" onclick="exportKML()">🌍 KML</button>
     <button class="btn-xls" onclick="exportExcel()">📊 Excel (.xls)</button>
-  </div>
-
-  <div class="edit-bar" id="editBar">
-    <span id="editStatusText">అంచులను లాగి సరిచేయండి...</span>
-    <div style="display:flex; gap:6px;">
-      <button style="background:#2b9348; color:#fff;" onclick="saveEdgeEdit()">💾 మార్పులు సేవ్ చేయి</button>
-      <button style="background:#6c757d; color:#fff;" onclick="cancelEdgeEdit()">✖ రద్దు</button>
-    </div>
   </div>
 
   <div class="custom-crop-bar">
@@ -87,7 +60,7 @@
     <input type="text" id="newCropName" placeholder="పంట పేరు (ఉదా: జామ)" style="width:130px; border:1px solid #bbb;" />
     <input type="color" id="newCropColor" value="#9b5de5" style="width:36px; height:30px; padding:2px;" />
     <button style="background:#1b4332; color:#fff;" onclick="addNewCrop()">+ యాడ్ పంట</button>
-    <span id="modeIndicator" style="margin-left:auto; font-weight:bold; color:#1b4332;">Mode: Ready</span>
+    <span id="statusText" style="margin-left:auto; font-weight:bold; color:#1b4332;">సిద్ధంగా ఉంది</span>
   </div>
 
   <div id="map"></div>
@@ -127,15 +100,11 @@
     let cropPlots = JSON.parse(localStorage.getItem('cropPlotsV2') || '[]');
     let expandedCrops = {};
 
-    let drawMode = null;
-    let currentPoints = [];
+    let currentMode = 'crop'; // 'boundary' | 'crop'
+    let tempPoints = [];
     let tempMarkers = [];
     let tempPolygon = null;
-    let drawnLayers = [];
-
-    let editingTarget = null;
-    let editHandles = [];
-    let editPreviewPolygon = null;
+    let savedLayers = [];
 
     function renderCropDropdown() {
       const sel = document.getElementById('cropSelect');
@@ -169,6 +138,27 @@
       alert(name + ' పంట లిస్ట్‌లో చేర్చబడింది.');
     }
 
+    function clearTempPoints() {
+      tempPoints = [];
+      tempMarkers.forEach(m => map.removeLayer(m));
+      tempMarkers = [];
+      if (tempPolygon) {
+        map.removeLayer(tempPolygon);
+        tempPolygon = null;
+      }
+    }
+
+    function setMode(mode) {
+      clearTempPoints();
+      currentMode = mode;
+      if (mode === 'boundary') {
+        document.getElementById('statusText').textContent = 'Main Boundary పాయింట్లు నొక్కండి';
+      } else {
+        const [cropName] = document.getElementById('cropSelect').value.split('|');
+        document.getElementById('statusText').textContent = cropName + ' ప్లాట్ పాయింట్లు నొక్కండి';
+      }
+    }
+
     function goToMyLocation() {
       map.locate({ setView: true, maxZoom: 18 });
     }
@@ -178,59 +168,51 @@
         .addTo(map).bindPopup('మీరు ఇక్కడ ఉన్నారు').openPopup();
     });
 
-    function clearTempDrawing() {
-      currentPoints = [];
-      tempMarkers.forEach(m => map.removeLayer(m));
-      tempMarkers = [];
+    // మ్యాప్ మీద ఎక్కడ నొక్కినా పాయింట్ పడేలా చేశాను
+    map.on('click', function(e) {
+      const pt = [e.latlng.lat, e.latlng.lng];
+      tempPoints.push(pt);
+
+      const marker = L.circleMarker(pt, {
+        radius: 6,
+        color: '#ffffff',
+        weight: 2,
+        fillColor: '#ff0000',
+        fillOpacity: 1
+      }).addTo(map);
+      tempMarkers.push(marker);
+
+      drawTempShape();
+      document.getElementById('statusText').textContent =
+        `పాయింట్లు: ${tempPoints.length} (కనీసం 3 తర్వాత "సేవ్" నొక్కండి)`;
+    });
+
+    function drawTempShape() {
       if (tempPolygon) {
         map.removeLayer(tempPolygon);
         tempPolygon = null;
       }
-    }
-
-    function startBoundaryDraw() {
-      cancelEdgeEdit();
-      clearTempDrawing();
-      drawMode = 'boundary';
-      document.getElementById('modeIndicator').textContent = 'Mode: Main Boundary గీయండి';
-    }
-
-    function startCropDraw() {
-      cancelEdgeEdit();
-      clearTempDrawing();
-      drawMode = 'crop';
-      const [cropName] = document.getElementById('cropSelect').value.split('|');
-      document.getElementById('modeIndicator').textContent = 'Mode: ' + cropName + ' ప్లాట్ గీయండి';
-    }
-
-    map.on('click', function(e) {
-      if (editingTarget) return;
-      if (!drawMode) return;
-
-      const latlng = [e.latlng.lat, e.latlng.lng];
-      currentPoints.push(latlng);
-      const marker = L.circleMarker(latlng, { radius: 5, color: '#fff', fillColor: '#ff0000', fillOpacity: 1 }).addTo(map);
-      tempMarkers.push(marker);
-      updateTempPolygon();
-    });
-
-    function updateTempPolygon() {
-      if (tempPolygon) map.removeLayer(tempPolygon);
-      if (currentPoints.length >= 2) {
+      if (tempPoints.length >= 2) {
         let color = '#00b4d8';
-        if (drawMode === 'crop') {
+        if (currentMode === 'crop') {
           [, color] = document.getElementById('cropSelect').value.split('|');
         }
-        tempPolygon = L.polygon(currentPoints, { color: color, fillColor: color, fillOpacity: 0.35 }).addTo(map);
+        tempPolygon = L.polygon(tempPoints, {
+          color: color,
+          weight: 3,
+          fillColor: color,
+          fillOpacity: 0.35
+        }).addTo(map);
       }
     }
 
     function undoPoint() {
-      if (currentPoints.length === 0) return;
-      currentPoints.pop();
-      const last = tempMarkers.pop();
-      if (last) map.removeLayer(last);
-      updateTempPolygon();
+      if (tempPoints.length === 0) return;
+      tempPoints.pop();
+      const lastMarker = tempMarkers.pop();
+      if (lastMarker) map.removeLayer(lastMarker);
+      drawTempShape();
+      document.getElementById('statusText').textContent = `పాయింట్లు: ${tempPoints.length}`;
     }
 
     function calculateAreaMetrics(latlngPoints) {
@@ -239,7 +221,7 @@
       const poly = turf.polygon([coords]);
       const sqMeters = turf.area(poly);
       const acres = +(sqMeters / 4046.8564224).toFixed(3);
-      const center = turf.center(poly).geometry.coordinates; // [lng, lat]
+      const center = turf.center(poly).geometry.coordinates;
       return {
         sqMeters: +sqMeters.toFixed(2),
         acres: acres,
@@ -248,31 +230,31 @@
       };
     }
 
-    function finishShape() {
-      if (!drawMode || currentPoints.length < 3) {
-        alert('కనీసం 3 పాయింట్లు మ్యాప్ మీద నొక్కండి.');
+    function saveCurrentShape() {
+      if (tempPoints.length < 3) {
+        alert('కనీసం 3 పాయింట్లు మ్యాప్ మీద ట్యాప్ చేసి తర్వాత "సేవ్" నొక్కండి.');
         return;
       }
 
-      const metrics = calculateAreaMetrics(currentPoints);
+      const metrics = calculateAreaMetrics(tempPoints);
 
-      if (drawMode === 'boundary') {
+      if (currentMode === 'boundary') {
         mainBoundary = {
           name: 'Main Field Boundary',
-          points: [...currentPoints],
+          points: [...tempPoints],
           acres: metrics.acres,
           sqMeters: metrics.sqMeters,
           centerLat: metrics.centerLat,
           centerLng: metrics.centerLng
         };
         localStorage.setItem('mainBoundaryPlot', JSON.stringify(mainBoundary));
-      } else if (drawMode === 'crop') {
+      } else {
         const [cropName, color] = document.getElementById('cropSelect').value.split('|');
         cropPlots.push({
           id: Date.now(),
           crop: cropName,
           color: color,
-          points: [...currentPoints],
+          points: [...tempPoints],
           acres: metrics.acres,
           sqMeters: metrics.sqMeters,
           centerLat: metrics.centerLat,
@@ -282,125 +264,9 @@
         localStorage.setItem('cropPlotsV2', JSON.stringify(cropPlots));
       }
 
-      clearTempDrawing();
-      drawMode = null;
-      document.getElementById('modeIndicator').textContent = 'Mode: సేవ్ అయింది';
+      clearTempPoints();
+      document.getElementById('statusText').textContent = 'సేవ్ అయింది! తదుపరి ప్లాట్ గీయవచ్చు';
       renderAll();
-    }
-
-    function startEdgeEdit(type, plotId = null) {
-      cancelEdgeEdit();
-      clearTempDrawing();
-      drawMode = null;
-
-      let sourcePoints = [];
-      let label = '';
-      let color = '#00b4d8';
-
-      if (type === 'boundary' && mainBoundary) {
-        sourcePoints = mainBoundary.points.map(p => [...p]);
-        label = 'Main Boundary';
-        color = '#00f5d4';
-      } else if (type === 'crop') {
-        const found = cropPlots.find(p => p.id === plotId);
-        if (!found) return;
-        sourcePoints = found.points.map(p => [...p]);
-        label = found.crop;
-        color = found.color;
-      } else {
-        return;
-      }
-
-      map.closePopup();
-      editingTarget = { type, id: plotId, points: sourcePoints, color };
-
-      document.getElementById('editBar').style.display = 'flex';
-      document.getElementById('editStatusText').textContent = `🔧 ${label} అంచులను లాగి సరిచేయండి...`;
-      document.getElementById('modeIndicator').textContent = 'Mode: Edge Edit';
-
-      redrawEditHandles();
-    }
-
-    function redrawEditHandles() {
-      editHandles.forEach(h => map.removeLayer(h));
-      editHandles = [];
-      if (editPreviewPolygon) {
-        map.removeLayer(editPreviewPolygon);
-        editPreviewPolygon = null;
-      }
-      if (!editingTarget) return;
-
-      editPreviewPolygon = L.polygon(editingTarget.points, {
-        color: '#ffbe0b',
-        weight: 3,
-        dashArray: '6, 4',
-        fillColor: editingTarget.color,
-        fillOpacity: 0.45
-      }).addTo(map);
-
-      editingTarget.points.forEach((pt, idx) => {
-        const icon = L.divIcon({
-          className: '',
-          html: '<div class="edit-handle-icon"></div>',
-          iconSize: [16, 16],
-          iconAnchor: [8, 8]
-        });
-
-        const handle = L.marker(pt, { icon: icon, draggable: true }).addTo(map);
-        handle.on('drag', function(e) {
-          const pos = e.target.getLatLng();
-          editingTarget.points[idx] = [pos.lat, pos.lng];
-          if (editPreviewPolygon) {
-            editPreviewPolygon.setLatLngs(editingTarget.points);
-          }
-          const liveMetrics = calculateAreaMetrics(editingTarget.points);
-          document.getElementById('editStatusText').textContent =
-            `🔧 అంచులు సరిచేస్తున్నారు — కొత్త విస్తీర్ణం: ${liveMetrics.acres.toFixed(2)} Acres`;
-        });
-
-        editHandles.push(handle);
-      });
-    }
-
-    function saveEdgeEdit() {
-      if (!editingTarget) return;
-      const newMetrics = calculateAreaMetrics(editingTarget.points);
-
-      if (editingTarget.type === 'boundary' && mainBoundary) {
-        mainBoundary.points = editingTarget.points.map(p => [...p]);
-        mainBoundary.acres = newMetrics.acres;
-        mainBoundary.sqMeters = newMetrics.sqMeters;
-        mainBoundary.centerLat = newMetrics.centerLat;
-        mainBoundary.centerLng = newMetrics.centerLng;
-        localStorage.setItem('mainBoundaryPlot', JSON.stringify(mainBoundary));
-      } else if (editingTarget.type === 'crop') {
-        const idx = cropPlots.findIndex(p => p.id === editingTarget.id);
-        if (idx !== -1) {
-          cropPlots[idx].points = editingTarget.points.map(p => [...p]);
-          cropPlots[idx].acres = newMetrics.acres;
-          cropPlots[idx].sqMeters = newMetrics.sqMeters;
-          cropPlots[idx].centerLat = newMetrics.centerLat;
-          cropPlots[idx].centerLng = newMetrics.centerLng;
-          localStorage.setItem('cropPlotsV2', JSON.stringify(cropPlots));
-        }
-      }
-
-      cancelEdgeEdit(false);
-      renderAll();
-      alert('కొత్త అంచులు మరియు ఎకరాలు సేవ్ అయ్యాయి!');
-    }
-
-    function cancelEdgeEdit(shouldRender = true) {
-      editHandles.forEach(h => map.removeLayer(h));
-      editHandles = [];
-      if (editPreviewPolygon) {
-        map.removeLayer(editPreviewPolygon);
-        editPreviewPolygon = null;
-      }
-      editingTarget = null;
-      document.getElementById('editBar').style.display = 'none';
-      document.getElementById('modeIndicator').textContent = 'Mode: Ready';
-      if (shouldRender) renderAll();
     }
 
     function deleteBoundary() {
@@ -434,8 +300,8 @@
     }
 
     function renderAll() {
-      drawnLayers.forEach(l => map.removeLayer(l));
-      drawnLayers = [];
+      savedLayers.forEach(l => map.removeLayer(l));
+      savedLayers = [];
 
       const bInfo = document.getElementById('boundaryInfo');
       if (mainBoundary) {
@@ -444,19 +310,13 @@
           weight: 4,
           dashArray: '8, 6',
           fillColor: '#00b4d8',
-          fillOpacity: 0.12
+          fillOpacity: 0.12,
+          interactive: false
         }).addTo(map);
-
-        bLayer.bindPopup(`
-          <b>Main Boundary</b><br>
-          మొత్తం విస్తీర్ణం: <b>${mainBoundary.acres} Acres</b><br><br>
-          <button onclick="startEdgeEdit('boundary')" style="background:#ffb703;color:#000;padding:5px 8px;border-radius:4px;border:none;font-weight:bold;cursor:pointer;">🔧 అంచులు సరిచేయి</button>
-        `);
-        drawnLayers.push(bLayer);
+        savedLayers.push(bLayer);
         bInfo.innerHTML = `
           <span class="badge-bound">Main Boundary: ${mainBoundary.acres.toFixed(2)} Acres</span>
-          <button onclick="startEdgeEdit('boundary')" style="background:#fff3cd; color:#000; border:1px solid #ffca2c; padding:2px 6px; margin-left:6px;">🔧 అంచులు మార్చు</button>
-          <button onclick="deleteBoundary()" style="background:#ffe5ec; color:#d90429; padding:2px 6px; margin-left:4px;">🗑️</button>
+          <button onclick="deleteBoundary()" style="background:#ffe5ec; color:#d90429; padding:2px 6px; margin-left:6px;">🗑️ తొలగించు</button>
         `;
       } else {
         bInfo.innerHTML = `<span style="color:#666;">Main Boundary ఇంకా గీయలేదు ("🚧 Main Boundary" నొక్కి గీయవచ్చు).</span>`;
@@ -475,10 +335,9 @@
         layer.bindPopup(`
           <b>${plot.crop} (Plot #${plotNumber})</b><br>
           విస్తీర్ణం: <b>${plot.acres} Acres</b><br><br>
-          <button onclick="startEdgeEdit('crop', ${plot.id})" style="background:#ffb703;color:#000;padding:5px 8px;border-radius:4px;border:none;font-weight:bold;cursor:pointer;">🔧 అంచులు సరిచేయి</button>
-          <button onclick="deleteSinglePlot(${plot.id})" style="background:#ffe5ec;color:#d90429;padding:5px 8px;border-radius:4px;border:none;font-weight:bold;cursor:pointer;margin-left:4px;">🗑️ ఈ ప్లాట్ తొలగించు</button>
+          <button onclick="deleteSinglePlot(${plot.id})" style="background:#ffe5ec;color:#d90429;padding:5px 8px;border-radius:4px;border:none;font-weight:bold;cursor:pointer;">🗑️ ఈ ప్లాట్ తొలగించు</button>
         `);
-        drawnLayers.push(layer);
+        savedLayers.push(layer);
 
         if (!grouped[plot.crop]) {
           grouped[plot.crop] = { color: plot.color, plots: [], totalAcres: 0 };
@@ -516,7 +375,6 @@
                 <td>-</td>
                 <td>${p.acres.toFixed(2)} ac</td>
                 <td>
-                  <button style="background:#fff3cd;color:#000;padding:3px 6px;margin-right:4px;" onclick="startEdgeEdit('crop', ${p.id})">🔧</button>
                   <button style="background:#ffe5ec;color:#d90429;padding:3px 6px;" onclick="deleteSinglePlot(${p.id})">🗑️ ఈ ప్లాట్</button>
                 </td>
               </tr>
@@ -642,9 +500,7 @@
               ${plotRowsHtml}
             </tbody>
           </table>
-
           <br/>
-
           <h3>Crop-wise Total Summary</h3>
           <table>
             <thead>
