@@ -6,6 +6,7 @@
   <title>పంట &amp; పొలము సరిహద్దు సర్వే</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; }
@@ -339,7 +340,15 @@
   <input type="color" id="editCropColorInput" class="color-picker-hidden" onchange="applyEditedCropColor(this.value)" />
 
   <script>
-    const map = L.map('map', { maxZoom: 20 }).setView([17.0, 81.5], 15);
+    const map = L.map('map', {
+      maxZoom: 20,
+      rotate: true,
+      touchRotate: true,
+      rotateControl: {
+        closeOnZeroBearing: false
+      },
+      bearing: 0
+    }).setView([17.0, 81.5], 15);
 
     const esriSat = L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
