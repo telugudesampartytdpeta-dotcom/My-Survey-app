@@ -234,7 +234,7 @@
     <!-- SLIDE 1 -->
     <div class="slide active" id="slide1">
       <div class="form-card">
-        <h2>Step 1: పంట సర్వే వివరాలు</h2>
+        <h2>🌱 Step 1: పంట సర్వే వివరాలు</h2>
 
         <div>
           <label>ఏమి గీయాలి?</label>
@@ -250,7 +250,7 @@
         </div>
 
         <div class="new-crop-box">
-          <span style="font-size:13px;"><b>కొత్త పంట:</b></span>
+          <span style="font-size:13px;"><b>కొత్త పంట కలపండి:</b></span>
           <input type="text" id="newCropName" placeholder="పంట పేరు (ఉదా: జామ)" style="flex:1; min-width:120px;" />
           <input type="color" id="newCropColor" value="#9b5de5" style="width:42px; height:36px; padding:2px;" />
           <button type="button" style="background:#2d6a4f; color:#fff;" onclick="addNewCrop()">+ యాడ్</button>
@@ -384,6 +384,10 @@
     let editingTarget = null;
     let editHandles = [];
     let editPreviewPolygon = null;
+
+    let userLocationMarker = null;
+    let userAccuracyCircle = null;
+    let locationWatchId = null;
 
     function goToSlide(slideNum) {
       [1, 2, 3].forEach(n => {
@@ -654,13 +658,83 @@
     }
 
     function goToMyLocation() {
-      map.locate({ setView: true, maxZoom: 18 });
-    }
+      if (!navigator.geolocation) {
+        alert('ఈ బ్రౌజర్‌లో GPS లొకేషన్ సపోర్ట్ లేదు.');
+        return;
+      }
 
-    map.on('locationfound', function(e) {
-      L.circleMarker(e.latlng, { radius: 7, color: '#fff', fillColor: '#2196f3', fillOpacity: 1 })
-        .addTo(map).bindPopup('మీరు ఇక్కడ ఉన్నారు').openPopup();
-    });
+      if (locationWatchId !== null) {
+        navigator.geolocation.clearWatch(locationWatchId);
+        locationWatchId = null;
+      }
+
+      document.getElementById('mapStatusText').textContent = 'ఖచ్చితమైన GPS లొకేషన్ తీసుకుంటున్నాం...';
+
+      let bestAccuracy = Infinity;
+      let sampleCount = 0;
+
+      locationWatchId = navigator.geolocation.watchPosition(
+        function (pos) {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          const acc = Math.round(pos.coords.accuracy || 999);
+          sampleCount += 1;
+
+          const latlng = [lat, lng];
+
+          if (userLocationMarker) map.removeLayer(userLocationMarker);
+          if (userAccuracyCircle) map.removeLayer(userAccuracyCircle);
+
+          userAccuracyCircle = L.circle(latlng, {
+            radius: acc,
+            color: '#2196f3',
+            weight: 1.5,
+            fillColor: '#2196f3',
+            fillOpacity: 0.15
+          }).addTo(map);
+
+          userLocationMarker = L.circleMarker(latlng, {
+            radius: 7,
+            color: '#ffffff',
+            weight: 2,
+            fillColor: '#1976d2',
+            fillOpacity: 1
+          }).addTo(map).bindPopup(`మీరు ఇక్కడ ఉన్నారు (±${acc} మీ)`);
+
+          if (acc < bestAccuracy || sampleCount === 1) {
+            bestAccuracy = acc;
+            map.setView(latlng, acc <= 30 ? 18 : 17);
+          }
+
+          document.getElementById('mapStatusText').textContent =
+            `GPS Accuracy: ±${acc} మీ (${lat.toFixed(6)}, ${lng.toFixed(6)})`;
+
+          if (acc <= 25 && sampleCount >= 2) {
+            navigator.geolocation.clearWatch(locationWatchId);
+            locationWatchId = null;
+            userLocationMarker.openPopup();
+          }
+        },
+        function (err) {
+          if (locationWatchId !== null) {
+            navigator.geolocation.clearWatch(locationWatchId);
+            locationWatchId = null;
+          }
+          let msg = 'లొకేషన్ తీసుకోలేకపోయాము.';
+          if (err.code === 1) msg = 'లొకేషన్ అనుమతి ఇవ్వండి (బ్రౌజర్ సెట్టింగ్స్ చూడండి).';
+          else if (err.code === 2) msg = 'GPS సిగ్నల్ దొరకలేదు. బయటకు వచ్చి మళ్లీ ప్రయత్నించండి.';
+          else if (err.code === 3) msg = 'GPS సమయం ముగిసింది. మళ్లీ లొకేషన్ నొక్కండి.';
+
+          document.getElementById('mapStatusText').textContent = msg;
+          alert(msg);
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 20000,
+          maximumAge: 0
+        }
+      );
+    }
 
     map.on('click', function(e) {
       if (editingTarget) return;
