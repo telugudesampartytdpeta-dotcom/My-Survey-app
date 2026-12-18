@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Crop & Field Boundary Survey</title>
+  <title>పంట &amp; పొలము సరిహద్దు సర్వే</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
@@ -194,6 +194,31 @@
       height: 16px;
       box-shadow: 0 0 4px rgba(0,0,0,0.6);
     }
+
+    /* Convert Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 2000;
+      padding: 16px;
+    }
+    .modal-card {
+      background: #fff;
+      width: 100%;
+      max-width: 360px;
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .modal-card h3 { font-size: 16px; color: #1b4332; }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
   </style>
 </head>
 <body>
@@ -206,10 +231,10 @@
 
   <div class="slide-container">
 
-    <!-- SLIDE 1: Crop Survey Form -->
+    <!-- SLIDE 1 -->
     <div class="slide active" id="slide1">
       <div class="form-card">
-        <h2>🌱 Step 1: పంట సర్వే వివరాలు</h2>
+        <h2>Step 1: పంట సర్వే వివరాలు</h2>
 
         <div>
           <label>ఏమి గీయాలి?</label>
@@ -225,7 +250,7 @@
         </div>
 
         <div class="new-crop-box">
-          <span style="font-size:13px;"><b>కొత్త పంట కలపండి:</b></span>
+          <span style="font-size:13px;"><b>కొత్త పంట:</b></span>
           <input type="text" id="newCropName" placeholder="పంట పేరు (ఉదా: జామ)" style="flex:1; min-width:120px;" />
           <input type="color" id="newCropColor" value="#9b5de5" style="width:42px; height:36px; padding:2px;" />
           <button type="button" style="background:#2d6a4f; color:#fff;" onclick="addNewCrop()">+ యాడ్</button>
@@ -237,7 +262,7 @@
       </div>
     </div>
 
-    <!-- SLIDE 2: Main Boundary -->
+    <!-- SLIDE 2 -->
     <div class="slide" id="slide2">
       <div class="map-top-bar">
         <button style="background:#e9ecef; color:#000;" onclick="goToSlide(1)">⬅️ ఫామ్</button>
@@ -261,14 +286,17 @@
 
       <div class="map-bottom-bar">
         <span id="mapStatusText" style="font-size:13px; font-weight:bold; color:#1b4332;">గీయడానికి Boundary లేదా ప్లాట్ బటన్ నొక్కండి</span>
-        <span id="activeCropBadge" style="font-size:12px; background:#e8f5e9; color:#1b4332; padding:4px 8px; border-radius:5px; font-weight:bold;">Mode: Off</span>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button type="button" style="background:#fff3cd; color:#000; border:1px solid #ffca2c; padding:5px 8px; font-size:12px;" onclick="swapCurrentDraftMode()">🔄 డ్రాఫ్ట్ మార్చు</button>
+          <span id="activeCropBadge" style="font-size:12px; background:#e8f5e9; color:#1b4332; padding:4px 8px; border-radius:5px; font-weight:bold;">మోడ్: ఆఫ్</span>
+        </div>
       </div>
     </div>
 
-    <!-- SLIDE 3: Saved Plots, Edit, Delete & Export -->
+    <!-- SLIDE 3 -->
     <div class="slide" id="slide3">
       <div class="summary-top">
-        <button style="background:#1b4332; color:#fff;" onclick="goToSlide(1)">+ కొత్త పంట సర్వే</button>
+        <button style="background:#1b4332; color:#fff;" onclick="goToSlide(1)">+ కొత్త సర్వే</button>
         <div style="display:flex; gap:6px;">
           <button style="background:#ffd166; color:#000;" onclick="exportKML()">🌍 KML</button>
           <button style="background:#2ec4b6; color:#000;" onclick="exportExcel()">📊 Excel (.xls)</button>
@@ -282,7 +310,7 @@
             <tr>
               <th>పంట / ప్లాట్</th>
               <th>ప్లాట్లు</th>
-              <th>ఎకరాలు (Acres)</th>
+              <th>ఎకరాలు</th>
               <th>చర్య</th>
             </tr>
           </thead>
@@ -293,6 +321,24 @@
 
   </div>
 
+  <!-- Convert Modal (Boundary <-> Crop swap) -->
+  <div class="modal-backdrop" id="convertModal">
+    <div class="modal-card">
+      <h3>ఆకారం రకం మార్చండి</h3>
+      <p id="convertModalDesc" style="font-size:13px; color:#444;"></p>
+
+      <div>
+        <label for="convertTargetSelect">మార్చాల్సిన రకం / పంట</label>
+        <select id="convertTargetSelect" style="width:100%;"></select>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" style="background:#6c757d; color:#fff;" onclick="closeConvertModal()">రద్దు</button>
+        <button type="button" style="background:#1b4332; color:#fff;" onclick="applyConvertShape()">మార్చు &amp; సేవ్</button>
+      </div>
+    </div>
+  </div>
+
   <input type="color" id="editCropColorInput" class="color-picker-hidden" onchange="applyEditedCropColor(this.value)" />
 
   <script>
@@ -300,20 +346,12 @@
 
     const esriSat = L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      {
-        maxZoom: 20,
-        maxNativeZoom: 18,
-        attribution: 'Satellite'
-      }
+      { maxZoom: 20, maxNativeZoom: 18, attribution: 'Satellite' }
     );
 
     const googleSatFallback = L.tileLayer(
       'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
-      {
-        maxZoom: 20,
-        maxNativeZoom: 20,
-        attribution: 'Google Satellite'
-      }
+      { maxZoom: 20, maxNativeZoom: 20, attribution: 'Google Satellite' }
     );
 
     esriSat.on('tileerror', function () {
@@ -321,7 +359,6 @@
         googleSatFallback.addTo(map);
       }
     });
-
     esriSat.addTo(map);
 
     const defaultCrops = [
@@ -337,9 +374,10 @@
     let cropPlots = JSON.parse(localStorage.getItem('cropPlotsV2') || '[]');
     let expandedCrops = {};
 
-    let selectedSurveyType = 'crop'; // 'crop' | 'boundary'
+    let selectedSurveyType = 'crop';
     let activeMode = null; // null | 'boundary' | 'crop'
     let editingCropName = null;
+    let convertingItem = null; // { source: 'boundary' | 'crop', id?: number }
 
     let tempPoints = [];
     let tempMarkers = [];
@@ -394,7 +432,7 @@
 
       if (activeMode === mode) {
         activeMode = null;
-        document.getElementById('mapStatusText').textContent = 'గీయడం ఆగింది (బటన్ నొక్కండి)';
+        document.getElementById('mapStatusText').textContent = 'గీయడం ఆగింది';
       } else {
         activeMode = mode;
         if (mode === 'boundary') {
@@ -409,6 +447,19 @@
       renderAll();
     }
 
+    function swapCurrentDraftMode() {
+      if (activeMode !== 'boundary' && activeMode !== 'crop') {
+        alert('ముందు Boundary లేదా ప్లాట్ గీసే మోడ్‌లో ఉండాలి.');
+        return;
+      }
+      activeMode = activeMode === 'boundary' ? 'crop' : 'boundary';
+      selectSurveyType(activeMode);
+      drawTempShape();
+      updateMapBadge();
+      document.getElementById('mapStatusText').textContent =
+        activeMode === 'boundary' ? 'డ్రాఫ్ట్ Main Boundary గా మారింది' : 'డ్రాఫ్ట్ పంట ప్లాట్ గా మారింది';
+    }
+
     function updateMapBadge() {
       const badge = document.getElementById('activeCropBadge');
       const boundBtn = document.getElementById('boundModeBtn');
@@ -418,14 +469,14 @@
       cropBtn.classList.toggle('btn-active-mode', activeMode === 'crop');
 
       if (editingTarget) {
-        badge.textContent = 'Mode: అంచులు మార్చు';
+        badge.textContent = 'మోడ్: అంచులు మార్చు';
       } else if (activeMode === 'boundary') {
-        badge.textContent = 'Drawing: Main Boundary';
+        badge.textContent = 'గీస్తున్నారు: Main Boundary';
       } else if (activeMode === 'crop') {
         const [cropName] = document.getElementById('cropSelect').value.split('|');
-        badge.textContent = `Drawing: ${cropName}`;
+        badge.textContent = `గీస్తున్నారు: ${cropName}`;
       } else {
-        badge.textContent = 'Mode: Off';
+        badge.textContent = 'మోడ్: ఆఫ్';
       }
     }
 
@@ -485,27 +536,20 @@
 
     function openCropColorEditor(cropName) {
       editingCropName = cropName;
-      const currentCol = getCropColor(cropName);
       const picker = document.getElementById('editCropColorInput');
-      picker.value = currentCol;
+      picker.value = getCropColor(cropName);
       picker.click();
     }
 
     function applyEditedCropColor(newColor) {
       if (!editingCropName) return;
-
       const listItem = cropList.find(c => c.name === editingCropName);
-      if (listItem) {
-        listItem.color = newColor;
-      } else {
-        cropList.push({ name: editingCropName, color: newColor });
-      }
+      if (listItem) listItem.color = newColor;
+      else cropList.push({ name: editingCropName, color: newColor });
       localStorage.setItem('customCropList', JSON.stringify(cropList));
 
       cropPlots.forEach(p => {
-        if (p.crop === editingCropName) {
-          p.color = newColor;
-        }
+        if (p.crop === editingCropName) p.color = newColor;
       });
       localStorage.setItem('cropPlotsV2', JSON.stringify(cropPlots));
 
@@ -513,6 +557,106 @@
       if (activeMode === 'crop') drawTempShape();
       renderAll();
       editingCropName = null;
+    }
+
+    /* Convert Modal Logic */
+    function openConvertModal(source, plotId = null) {
+      convertingItem = { source, id: plotId };
+      const sel = document.getElementById('convertTargetSelect');
+      const desc = document.getElementById('convertModalDesc');
+      sel.innerHTML = '';
+
+      if (source === 'boundary') {
+        if (!mainBoundary) return;
+        desc.textContent = `Main Boundary (${mainBoundary.acres.toFixed(2)} ఎకరాలు) ను పంట ప్లాట్‌గా మార్చండి:`;
+        cropList.forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = 'crop:' + c.name;
+          opt.textContent = 'పంట ప్లాట్ → ' + c.name;
+          sel.appendChild(opt);
+        });
+      } else {
+        const plot = cropPlots.find(p => p.id === plotId);
+        if (!plot) return;
+        desc.textContent = `${plot.crop} (${plot.acres.toFixed(2)} ఎకరాలు) ను Main Boundary గా లేదా వేరే పంటగా మార్చండి:`;
+
+        const bOpt = document.createElement('option');
+        bOpt.value = 'boundary:Main Field Boundary';
+        bOpt.textContent = 'Main Boundary (బోర్డర్ మాత్రమే)';
+        sel.appendChild(bOpt);
+
+        cropList.forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = 'crop:' + c.name;
+          opt.textContent = 'పంట → ' + c.name;
+          if (c.name === plot.crop) opt.selected = true;
+          sel.appendChild(opt);
+        });
+      }
+
+      map.closePopup();
+      document.getElementById('convertModal').style.display = 'flex';
+    }
+
+    function closeConvertModal() {
+      convertingItem = null;
+      document.getElementById('convertModal').style.display = 'none';
+    }
+
+    function applyConvertShape() {
+      if (!convertingItem) return;
+      const val = document.getElementById('convertTargetSelect').value;
+      const [targetType, targetName] = val.split(':');
+
+      if (convertingItem.source === 'boundary' && mainBoundary) {
+        if (targetType === 'crop') {
+          const color = getCropColor(targetName);
+          cropPlots.push({
+            id: Date.now(),
+            crop: targetName,
+            color: color,
+            points: mainBoundary.points.map(p => [...p]),
+            acres: mainBoundary.acres,
+            sqMeters: mainBoundary.sqMeters,
+            centerLat: mainBoundary.centerLat,
+            centerLng: mainBoundary.centerLng
+          });
+          mainBoundary = null;
+          localStorage.removeItem('mainBoundaryPlot');
+          localStorage.setItem('cropPlotsV2', JSON.stringify(cropPlots));
+          expandedCrops[targetName] = true;
+        }
+      } else if (convertingItem.source === 'crop') {
+        const idx = cropPlots.findIndex(p => p.id === convertingItem.id);
+        if (idx !== -1) {
+          const plot = cropPlots[idx];
+          if (targetType === 'boundary') {
+            if (mainBoundary && !confirm('ఇప్పటికే Main Boundary ఉంది. దాని స్థానంలో దీన్ని పెట్టాలా?')) {
+              closeConvertModal();
+              return;
+            }
+            mainBoundary = {
+              name: 'Main Field Boundary',
+              points: plot.points.map(p => [...p]),
+              acres: plot.acres,
+              sqMeters: plot.sqMeters,
+              centerLat: plot.centerLat,
+              centerLng: plot.centerLng
+            };
+            cropPlots.splice(idx, 1);
+            localStorage.setItem('mainBoundaryPlot', JSON.stringify(mainBoundary));
+            localStorage.setItem('cropPlotsV2', JSON.stringify(cropPlots));
+          } else {
+            plot.crop = targetName;
+            plot.color = getCropColor(targetName);
+            localStorage.setItem('cropPlotsV2', JSON.stringify(cropPlots));
+            expandedCrops[targetName] = true;
+          }
+        }
+      }
+
+      closeConvertModal();
+      renderAll();
     }
 
     function clearTempPoints() {
@@ -542,17 +686,13 @@
       tempPoints.push(pt);
 
       const marker = L.circleMarker(pt, {
-        radius: 6,
-        color: '#ffffff',
-        weight: 2,
-        fillColor: '#ff0000',
-        fillOpacity: 1
+        radius: 6, color: '#ffffff', weight: 2, fillColor: '#ff0000', fillOpacity: 1
       }).addTo(map);
       tempMarkers.push(marker);
 
       drawTempShape();
       document.getElementById('mapStatusText').textContent =
-        `పాయింట్లు: ${tempPoints.length} (కనీసం 3 తర్వాత "సేవ్" నొక్కండి)`;
+        `పాయింట్లు: ${tempPoints.length} (కనీసం 3 తర్వాత సేవ్ నొక్కండి)`;
     });
 
     function drawTempShape() {
@@ -563,20 +703,13 @@
       if (tempPoints.length >= 2) {
         if (activeMode === 'boundary') {
           tempPolygon = L.polygon(tempPoints, {
-            color: '#00f5d4',
-            weight: 3,
-            dashArray: '8, 6',
-            fill: false,
-            fillOpacity: 0
+            color: '#00f5d4', weight: 3, dashArray: '8, 6', fill: false, fillOpacity: 0
           }).addTo(map);
         } else if (activeMode === 'crop') {
           const [cropName] = document.getElementById('cropSelect').value.split('|');
           const color = getCropColor(cropName);
           tempPolygon = L.polygon(tempPoints, {
-            color: color,
-            weight: 3,
-            fillColor: color,
-            fillOpacity: 0.35
+            color: color, weight: 3, fillColor: color, fillOpacity: 0.35
           }).addTo(map);
         }
       }
@@ -608,11 +741,11 @@
 
     function saveCurrentShape() {
       if (activeMode !== 'boundary' && activeMode !== 'crop') {
-        alert('ముందు "🚧 Boundary" లేదా "✏️ ప్లాట్" బటన్ నొక్కి పాయింట్లు గీయండి.');
+        alert('ముందు Boundary లేదా ప్లాట్ బటన్ నొక్కి పాయింట్లు గీయండి.');
         return;
       }
       if (tempPoints.length < 3) {
-        alert('కనీసం 3 పాయింట్లు మ్యాప్ మీద ట్యాప్ చేసి తర్వాత "సేవ్" నొక్కండి.');
+        alert('కనీసం 3 పాయింట్లు పెట్టి సేవ్ నొక్కండి.');
         return;
       }
 
@@ -682,7 +815,7 @@
       editingTarget = { type, id: plotId, points: sourcePoints, color, isBoundary };
 
       document.getElementById('editBar').style.display = 'flex';
-      document.getElementById('editStatusText').textContent = `🔧 ${label} అంచులను లాగి సరిచేయండి...`;
+      document.getElementById('editStatusText').textContent = `${label} అంచులను లాగి సరిచేయండి...`;
       updateMapBadge();
 
       setTimeout(() => {
@@ -721,12 +854,10 @@
         handle.on('drag', function(e) {
           const pos = e.target.getLatLng();
           editingTarget.points[idx] = [pos.lat, pos.lng];
-          if (editPreviewPolygon) {
-            editPreviewPolygon.setLatLngs(editingTarget.points);
-          }
+          if (editPreviewPolygon) editPreviewPolygon.setLatLngs(editingTarget.points);
           const liveMetrics = calculateAreaMetrics(editingTarget.points);
           document.getElementById('editStatusText').textContent =
-            `🔧 అంచులు సరిచేస్తున్నారు — కొత్త విస్తీర్ణం: ${liveMetrics.acres.toFixed(2)} Acres`;
+            `కొత్త విస్తీర్ణం: ${liveMetrics.acres.toFixed(2)} ఎకరాలు`;
         });
 
         editHandles.push(handle);
@@ -758,7 +889,7 @@
 
       cancelEdgeEdit(false);
       renderAll();
-      alert('కొత్త అంచులు మరియు ఎకరాలు సేవ్ అయ్యాయి!');
+      alert('మార్చిన అంచులు మరియు ఎకరాలు సేవ్ అయ్యాయి!');
       goToSlide(3);
     }
 
@@ -785,7 +916,7 @@
     function deleteSinglePlot(plotId) {
       const target = cropPlots.find(p => p.id === plotId);
       if (!target) return;
-      if (!confirm(`${target.crop} (${target.acres.toFixed(2)} ac) ఈ ఒక్క ప్లాట్ మాత్రమే తొలగించాలా?`)) return;
+      if (!confirm(`${target.crop} (${target.acres.toFixed(2)} ఎకరాలు) ఈ ఒక్క ప్లాట్ మాత్రమే తొలగించాలా?`)) return;
 
       cropPlots = cropPlots.filter(p => p.id !== plotId);
       localStorage.setItem('cropPlotsV2', JSON.stringify(cropPlots));
@@ -816,23 +947,22 @@
       const bInfo = document.getElementById('boundaryInfo');
       if (mainBoundary) {
         const bLayer = L.polygon(mainBoundary.points, {
-          color: '#ffffff',
-          weight: 3.5,
-          fill: false,
-          fillOpacity: 0,
+          color: '#ffffff', weight: 3.5, fill: false, fillOpacity: 0,
           interactive: activeMode === null && !editingTarget
         }).addTo(map);
 
         bLayer.bindPopup(`
           <b>${mainBoundary.name}</b><br>
-          మొత్తం విస్తీర్ణం: <b>${mainBoundary.acres} Acres</b><br><br>
-          <button onclick="startEdgeEdit('boundary')" style="background:#ffb703;color:#000;padding:5px 8px;border-radius:4px;border:none;font-weight:bold;cursor:pointer;">🔧 అంచులు సరిచేయి</button>
+          విస్తీర్ణం: <b>${mainBoundary.acres} ఎకరాలు</b><br><br>
+          <button onclick="startEdgeEdit('boundary')" style="background:#ffb703;color:#000;padding:5px 8px;border-radius:4px;border:none;font-weight:bold;cursor:pointer;">అంచులు మార్చు</button>
+          <button onclick="openConvertModal('boundary')" style="background:#caf0f8;color:#000;padding:5px 8px;border-radius:4px;border:none;font-weight:bold;cursor:pointer;margin-left:4px;">పంటగా మార్చు</button>
         `);
         savedLayers.push(bLayer);
         bInfo.innerHTML = `
-          <span class="badge-bound">${mainBoundary.name}: ${mainBoundary.acres.toFixed(2)} Acres</span>
-          <button onclick="startEdgeEdit('boundary')" style="background:#fff3cd; color:#000; border:1px solid #ffca2c; padding:3px 7px; margin-left:6px; border-radius:5px;">🔧 అంచులు మార్చు</button>
-          <button onclick="deleteBoundary()" style="background:#ffe5ec; color:#d90429; padding:3px 7px; margin-left:4px; border-radius:5px;">🗑️</button>
+          <span class="badge-bound">${mainBoundary.name}: ${mainBoundary.acres.toFixed(2)} ఎకరాలు</span>
+          <button onclick="startEdgeEdit('boundary')" style="background:#fff3cd; color:#000; border:1px solid #ffca2c; padding:3px 7px; margin-left:6px; border-radius:5px;">అంచులు</button>
+          <button onclick="openConvertModal('boundary')" style="background:#caf0f8; color:#03045e; padding:3px 7px; margin-left:4px; border-radius:5px;">పంటగా మార్చు</button>
+          <button onclick="deleteBoundary()" style="background:#ffe5ec; color:#d90429; padding:3px 7px; margin-left:4px; border-radius:5px;">తొలగించు</button>
         `;
       } else {
         bInfo.innerHTML = `<span style="color:#666;">Main Boundary ఇంకా గీయలేదు.</span>`;
@@ -843,19 +973,16 @@
         const plotNumber = index + 1;
         const latestColor = getCropColor(plot.crop);
         const layer = L.polygon(plot.points, {
-          color: '#ffffff',
-          weight: 2,
-          fillColor: latestColor,
-          fillOpacity: 0.55,
+          color: '#ffffff', weight: 2, fillColor: latestColor, fillOpacity: 0.55,
           interactive: activeMode === null && !editingTarget
         }).addTo(map);
 
-        const titleText = `${plot.crop} (Plot #${plotNumber})`;
         layer.bindPopup(`
-          <b>${titleText}</b><br>
-          విస్తీర్ణం: <b>${plot.acres} Acres</b><br><br>
-          <button onclick="startEdgeEdit('crop', ${plot.id})" style="background:#ffb703;color:#000;padding:5px 8px;border-radius:4px;border:none;font-weight:bold;cursor:pointer;">🔧 అంచులు సరిచేయి</button>
-          <button onclick="deleteSinglePlot(${plot.id})" style="background:#ffe5ec;color:#d90429;padding:5px 8px;border-radius:4px;border:none;font-weight:bold;cursor:pointer;margin-left:4px;">🗑️ ఈ ప్లాట్</button>
+          <b>${plot.crop} (ప్లాట్ #${plotNumber})</b><br>
+          విస్తీర్ణం: <b>${plot.acres} ఎకరాలు</b><br><br>
+          <button onclick="startEdgeEdit('crop', ${plot.id})" style="background:#ffb703;color:#000;padding:5px 8px;border-radius:4px;border:none;font-weight:bold;cursor:pointer;">అంచులు మార్చు</button>
+          <button onclick="openConvertModal('crop', ${plot.id})" style="background:#caf0f8;color:#000;padding:5px 8px;border-radius:4px;border:none;font-weight:bold;cursor:pointer;margin-left:4px;">మార్చు</button>
+          <button onclick="deleteSinglePlot(${plot.id})" style="background:#ffe5ec;color:#d90429;padding:5px 8px;border-radius:4px;border:none;font-weight:bold;cursor:pointer;margin-left:4px;">తొలగించు</button>
         `);
         savedLayers.push(layer);
 
@@ -880,11 +1007,11 @@
           <tr>
             <td><span class="color-dot" style="background:${data.color}"></span><b>${crop}</b></td>
             <td><b>${data.plots.length}</b></td>
-            <td><b>${data.totalAcres.toFixed(2)} ac</b></td>
+            <td><b>${data.totalAcres.toFixed(2)} ఎకరాలు</b></td>
             <td style="white-space:nowrap;">
-              <button style="background:#fff3cd;color:#000;border:1px solid #ffca2c;padding:4px 6px;margin-right:4px;border-radius:5px;" onclick="openCropColorEditor('${safeCrop}')">🎨</button>
+              <button style="background:#fff3cd;color:#000;border:1px solid #ffca2c;padding:4px 6px;margin-right:4px;border-radius:5px;" onclick="openCropColorEditor('${safeCrop}')">రంగు</button>
               <button style="background:#e9ecef;padding:4px 7px;border-radius:5px;" onclick="toggleCropExpand('${safeCrop}')">
-                ${isExpanded ? '▲ దాచు' : '▼ (' + data.plots.length + ')'}
+                ${isExpanded ? 'దాచు' : 'ప్లాట్లు (' + data.plots.length + ')'}
               </button>
             </td>
           </tr>
@@ -894,12 +1021,13 @@
           data.plots.forEach((p, idx) => {
             tbody.innerHTML += `
               <tr class="plot-sub-row">
-                <td>↳ <a href="javascript:void(0)" onclick="focusPlot(${p.id})" style="color:#005f73;font-weight:bold;text-decoration:none;">Plot ${idx + 1} (చూడు)</a></td>
+                <td><a href="javascript:void(0)" onclick="focusPlot(${p.id})" style="color:#005f73;font-weight:bold;text-decoration:none;">ప్లాట్ ${idx + 1} (చూడు)</a></td>
                 <td>-</td>
-                <td>${p.acres.toFixed(2)} ac</td>
+                <td>${p.acres.toFixed(2)} ఎకరాలు</td>
                 <td style="white-space:nowrap;">
-                  <button style="background:#fff3cd;color:#000;padding:3px 6px;margin-right:4px;border-radius:4px;" onclick="startEdgeEdit('crop', ${p.id})">🔧</button>
-                  <button style="background:#ffe5ec;color:#d90429;padding:3px 6px;border-radius:4px;" onclick="deleteSinglePlot(${p.id})">🗑️ ఈ ప్లాట్</button>
+                  <button style="background:#fff3cd;color:#000;padding:3px 6px;margin-right:4px;border-radius:4px;" onclick="startEdgeEdit('crop', ${p.id})">అంచులు</button>
+                  <button style="background:#caf0f8;color:#03045e;padding:3px 6px;margin-right:4px;border-radius:4px;" onclick="openConvertModal('crop', ${p.id})">మార్చు</button>
+                  <button style="background:#ffe5ec;color:#d90429;padding:3px 6px;border-radius:4px;" onclick="deleteSinglePlot(${p.id})">తొలగించు</button>
                 </td>
               </tr>
             `;
@@ -910,9 +1038,9 @@
       if (grandTotal > 0) {
         tbody.innerHTML += `
           <tr style="background:#e8f5e9;">
-            <td><b>పంటల మొత్తం (Total Crops)</b></td>
+            <td><b>మొత్తం పంటలు</b></td>
             <td><b>${cropPlots.length}</b></td>
-            <td><b>${grandTotal.toFixed(2)} ac</b></td>
+            <td><b>${grandTotal.toFixed(2)} ఎకరాలు</b></td>
             <td></td>
           </tr>
         `;
@@ -925,7 +1053,7 @@
 
     function exportExcel() {
       if (!mainBoundary && cropPlots.length === 0) {
-        alert('ముందు కనీసం ఒక Boundary లేదా Crop Plot గీసి సేవ్ చేయండి.');
+        alert('ముందు కనీసం ఒక Boundary లేదా ప్లాట్ గీసి సేవ్ చేయండి.');
         return;
       }
 
@@ -951,12 +1079,10 @@
 
       cropPlots.forEach(plot => {
         cropCounter[plot.crop] = (cropCounter[plot.crop] || 0) + 1;
-        const pName = `${plot.crop} - Plot ${cropCounter[plot.crop]}`;
+        const pName = `${plot.crop} - ప్లాట్ ${cropCounter[plot.crop]}`;
         const m = calculateAreaMetrics(plot.points);
 
-        if (!cropSummary[plot.crop]) {
-          cropSummary[plot.crop] = { count: 0, acres: 0, sqMeters: 0 };
-        }
+        if (!cropSummary[plot.crop]) cropSummary[plot.crop] = { count: 0, acres: 0, sqMeters: 0 };
         cropSummary[plot.crop].count += 1;
         cropSummary[plot.crop].acres += m.acres;
         cropSummary[plot.crop].sqMeters += m.sqMeters;
@@ -975,9 +1101,7 @@
       });
 
       let summaryRowsHtml = '';
-      let totalPlots = 0;
-      let totalAcres = 0;
-      let totalSqM = 0;
+      let totalPlots = 0, totalAcres = 0, totalSqM = 0;
 
       for (const [cropName, s] of Object.entries(cropSummary)) {
         totalPlots += s.count;
@@ -1007,41 +1131,26 @@
           </style>
         </head>
         <body>
-          <h3>Plot-wise Survey Details (Acres & Geo Coordinates)</h3>
+          <h3>ప్లాట్ల వారీ సర్వే వివరాలు (ఎకరాలు &amp; జియో కోఆర్డినేట్స్)</h3>
           <table>
             <thead>
               <tr>
-                <th>S.No</th>
-                <th>Crop</th>
-                <th>Plot Name</th>
-                <th>Area (Acres)</th>
-                <th>Area (Sq.Meters)</th>
-                <th>Center (Lat, Lng)</th>
-                <th>Boundary Geo Coordinates (Lat, Lng)</th>
+                <th>క్ర.సం</th><th>పంట</th><th>ప్లాట్ పేరు</th><th>విస్తీర్ణం (ఎకరాలు)</th>
+                <th>విస్తీర్ణం (చ.మీ)</th><th>కేంద్రం (Lat, Lng)</th><th>సరిహద్దు కోఆర్డినేట్స్ (Lat, Lng)</th>
               </tr>
             </thead>
-            <tbody>
-              ${plotRowsHtml}
-            </tbody>
+            <tbody>${plotRowsHtml}</tbody>
           </table>
           <br/>
-          <h3>Crop-wise Total Summary</h3>
+          <h3>పంటల వారీ మొత్తం సారాంశం</h3>
           <table>
             <thead>
-              <tr>
-                <th>Crop</th>
-                <th>Total Plots</th>
-                <th>Total Acres</th>
-                <th>Total Sq.Meters</th>
-              </tr>
+              <tr><th>పంట</th><th>మొత్తం ప్లాట్లు</th><th>మొత్తం ఎకరాలు</th><th>మొత్తం చ.మీ</th></tr>
             </thead>
             <tbody>
               ${summaryRowsHtml}
               <tr class="total-row">
-                <td>Grand Total (Crops)</td>
-                <td>${totalPlots}</td>
-                <td>${totalAcres.toFixed(3)}</td>
-                <td>${totalSqM.toFixed(2)}</td>
+                <td>మొత్తం (పంటలు)</td><td>${totalPlots}</td><td>${totalAcres.toFixed(3)}</td><td>${totalSqM.toFixed(2)}</td>
               </tr>
             </tbody>
           </table>
@@ -1070,25 +1179,21 @@
 
     function exportKML() {
       if (!mainBoundary && cropPlots.length === 0) {
-        alert('ముందు కనీసం ఒక Boundary లేదా Crop Plot గీసి సేవ్ చేయండి.');
+        alert('ముందు కనీసం ఒక Boundary లేదా ప్లాట్ గీసి సేవ్ చేయండి.');
         return;
       }
 
       let placemarks = '';
-
       if (mainBoundary) {
         const coordsStr = mainBoundary.points.map(p => `${p[1]},${p[0]},0`).concat(`${mainBoundary.points[0][1]},${mainBoundary.points[0][0]},0`).join(' ');
         placemarks += `
         <Placemark>
           <name>${mainBoundary.name || 'Main Boundary'} (${mainBoundary.acres} Acres)</name>
-          <description><![CDATA[మొత్తం బౌండరీ విస్తీర్ణం: ${mainBoundary.acres} Acres]]></description>
           <Style>
             <LineStyle><color>ffffffff</color><width>3</width></LineStyle>
             <PolyStyle><color>00ffffff</color><fill>0</fill><outline>1</outline></PolyStyle>
           </Style>
-          <Polygon>
-            <outerBoundaryIs><LinearRing><coordinates>${coordsStr}</coordinates></LinearRing></outerBoundaryIs>
-          </Polygon>
+          <Polygon><outerBoundaryIs><LinearRing><coordinates>${coordsStr}</coordinates></LinearRing></outerBoundaryIs></Polygon>
         </Placemark>`;
       }
 
@@ -1097,27 +1202,20 @@
         const latestColor = getCropColor(plot.crop);
         const fillCol = hexToKmlColor(latestColor, '88');
         const lineCol = hexToKmlColor(latestColor, 'ff');
-        const pLabel = `${plot.crop} - Plot ${index + 1}`;
         placemarks += `
         <Placemark>
-          <name>${pLabel} (${plot.acres} ac)</name>
-          <description><![CDATA[పంట: ${plot.crop}<br>విస్తీర్ణం: ${plot.acres} Acres]]></description>
+          <name>${plot.crop} - Plot ${index + 1} (${plot.acres} ac)</name>
           <Style>
             <LineStyle><color>${lineCol}</color><width>2</width></LineStyle>
             <PolyStyle><color>${fillCol}</color><fill>1</fill><outline>1</outline></PolyStyle>
           </Style>
-          <Polygon>
-            <outerBoundaryIs><LinearRing><coordinates>${coordsStr}</coordinates></LinearRing></outerBoundaryIs>
-          </Polygon>
+          <Polygon><outerBoundaryIs><LinearRing><coordinates>${coordsStr}</coordinates></LinearRing></outerBoundaryIs></Polygon>
         </Placemark>`;
       });
 
       const kmlContent = `<?xml version="1.0" encoding="UTF-8"?>
 <kml xmlns="http://www.opengis.net/kml/2.2">
-  <Document>
-    <name>Field_Survey_Plots</name>
-    ${placemarks}
-  </Document>
+  <Document><name>Field_Survey_Plots</name>${placemarks}</Document>
 </kml>`;
 
       const blob = new Blob([kmlContent], { type: 'application/vnd.google-earth.kml+xml;charset=utf-8' });
