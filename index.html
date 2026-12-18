@@ -286,10 +286,7 @@
 
       <div class="map-bottom-bar">
         <span id="mapStatusText" style="font-size:13px; font-weight:bold; color:#1b4332;">గీయడానికి Boundary లేదా ప్లాట్ బటన్ నొక్కండి</span>
-        <div style="display:flex; gap:6px; align-items:center;">
-          <button type="button" style="background:#fff3cd; color:#000; border:1px solid #ffca2c; padding:5px 8px; font-size:12px;" onclick="swapCurrentDraftMode()">🔄 డ్రాఫ్ట్ మార్చు</button>
-          <span id="activeCropBadge" style="font-size:12px; background:#e8f5e9; color:#1b4332; padding:4px 8px; border-radius:5px; font-weight:bold;">మోడ్: ఆఫ్</span>
-        </div>
+        <span id="activeCropBadge" style="font-size:12px; background:#e8f5e9; color:#1b4332; padding:4px 8px; border-radius:5px; font-weight:bold;">మోడ్: ఆఫ్</span>
       </div>
     </div>
 
@@ -321,7 +318,7 @@
 
   </div>
 
-  <!-- Convert Modal (Boundary <-> Crop swap) -->
+  <!-- Convert Modal (సేవ్ చేసిన తర్వాత Boundary ↔ Crop మార్చుకోవడానికి) -->
   <div class="modal-backdrop" id="convertModal">
     <div class="modal-card">
       <h3>ఆకారం రకం మార్చండి</h3>
@@ -447,19 +444,6 @@
       renderAll();
     }
 
-    function swapCurrentDraftMode() {
-      if (activeMode !== 'boundary' && activeMode !== 'crop') {
-        alert('ముందు Boundary లేదా ప్లాట్ గీసే మోడ్‌లో ఉండాలి.');
-        return;
-      }
-      activeMode = activeMode === 'boundary' ? 'crop' : 'boundary';
-      selectSurveyType(activeMode);
-      drawTempShape();
-      updateMapBadge();
-      document.getElementById('mapStatusText').textContent =
-        activeMode === 'boundary' ? 'డ్రాఫ్ట్ Main Boundary గా మారింది' : 'డ్రాఫ్ట్ పంట ప్లాట్ గా మారింది';
-    }
-
     function updateMapBadge() {
       const badge = document.getElementById('activeCropBadge');
       const boundBtn = document.getElementById('boundModeBtn');
@@ -559,7 +543,7 @@
       editingCropName = null;
     }
 
-    /* Convert Modal Logic */
+    /* Convert Modal Logic (సేవ్ చేసిన తర్వాత మాత్రమే మార్చడానికి) */
     function openConvertModal(source, plotId = null) {
       convertingItem = { source, id: plotId };
       const sel = document.getElementById('convertTargetSelect');
